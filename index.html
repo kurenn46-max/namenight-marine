@@ -1947,7 +1947,7 @@ function activatePrecisionSurface(){
 }
 function updateModelUI(){
   const m=modelInfo();
-  const tail=m.localTerrain?"｜時間カードはMSM基準、時刻を選ぶと100m地形補正を再計算":"｜中心現在値はCurrent優先・地図矢印は時間値";
+  const tail=m.localTerrain?"｜時間カードはMSM基準、時刻を選ぶと指定範囲の地形補正を再計算":"｜中心現在値はCurrent優先・地図矢印は時間値";
   $("modelNote").textContent=m.note+tail;
   const limited=m.maxHours<=96,rangeBtns=document.querySelectorAll(".forecastBtns button");
   rangeBtns.forEach(btn=>{
@@ -2022,6 +2022,8 @@ function parseCoord(s){
   return Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null;
 }
 
+function precisionRadius(){return areaMode==='circle'?areaRadius:1;}
+function precisionStep(){return precisionRadius()/10;}
 function localGridPoints(stepKm=.1,radiusKm=1){
   const n=Math.round(radiusKm/stepKm),latStep=stepKm/111.32;
   const cos=Math.max(.2,Math.cos(center.lat*Math.PI/180));
@@ -2036,12 +2038,12 @@ function localGridPoints(stepKm=.1,radiusKm=1){
   return arr;
 }
 function localWindAnchors(){
-  const latStep=1/111.32,cos=Math.max(.2,Math.cos(center.lat*Math.PI/180));
+  const radius=precisionRadius(),latStep=radius/111.32,cos=Math.max(.2,Math.cos(center.lat*Math.PI/180));
   const lngStep=1/(111.32*cos);
   const arr=[{lat:center.lat,lng:center.lng,isCenter:true,xKm:0,yKm:0}];
   for(const yKm of [-1,0,1])for(const xKm of [-1,0,1]){
     if(xKm===0&&yKm===0)continue;
-    arr.push({lat:center.lat+yKm*latStep,lng:center.lng+xKm*lngStep,xKm,yKm});
+    arr.push({lat:center.lat+yKm*latStep,lng:center.lng+xKm*lngStep,xKm:xKm*radius,yKm:yKm*radius});
   }
   return arr;
 }
@@ -2258,7 +2260,7 @@ async function terrainAdjustPoint(p,base,options={}){
 
 
 async function buildLocalSurfaceSamples(rows,anchors,preferCurrent){
-  const aw=buildAnchorWind(rows,anchors,preferCurrent),grid=localGridPoints(.1,1),out=new Array(grid.length);
+  const aw=buildAnchorWind(rows,anchors,preferCurrent),grid=localGridPoints(precisionStep(),precisionRadius()),out=new Array(grid.length);
   let cursor=0;
   const workers=Math.min(10,grid.length);
   await Promise.all(Array.from({length:workers},async()=>{
@@ -2287,7 +2289,7 @@ async function buildLocalSurfaceSamples(rows,anchors,preferCurrent){
 }
 function localRenderStride(){return zoom>=16?1:zoom===15?2:zoom===14?3:4;}
 function rangeLabel(){
-  if(modelInfo().localTerrain)return"精密地表風";
+  if(modelInfo().localTerrain)return"精密地表風 半径"+precisionRadius()+"km";
   if(modelInfo().dense1km)return"1km間隔";
   return areaMode==="screen"?"画面範囲":"半径"+areaRadius+"km";
 }
@@ -2355,7 +2357,7 @@ function renderMap(){
   const tiles=$("tiles");
   tiles.replaceChildren(frag);
 
-  const rangeMeters=modelInfo().localTerrain?1000:areaRadius*1000;
+  const rangeMeters=modelInfo().localTerrain?precisionRadius()*1000:areaRadius*1000;
   const px=rangeMeters/metersPerPixel(center.lat,zoom);
   const c=$("rangeCircle");
   c.style.display=areaMode==="screen"&&!modelInfo().localTerrain?"none":"";
@@ -2371,13 +2373,15 @@ function renderWindMarkers(){
   const layer=$("windLayer");layer.replaceChildren();
   const wrap=$("mapWrap"),w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;
   const cp=project(center.lat,center.lng,zoom),stride=modelInfo().localTerrain?localRenderStride():1;
-  windSamples.forEach(x=>{
+  const occupied=[];
+  [...windSamples].sort((a,b)=>Number(!!b.isCenter)-Number(!!a.isCenter)).forEach(x=>{
     if(!Number.isFinite(x.speed)||!Number.isFinite(x.dir))return;
     if(modelInfo().localTerrain&&!x.isCenter&&Number.isFinite(x.gx)&&Number.isFinite(x.gy)){
       if((Math.abs(x.gx)%stride)!==0||(Math.abs(x.gy)%stride)!==0)return;
     }
     const p=project(x.lat,x.lng,zoom),sx=w/2+(p.x-cp.x),sy=h/2+(p.y-cp.y);
     if(sx<-70||sx>w+70||sy<-70||sy>h+70)return;
+    if(occupied.some(q=>Math.abs(q.x-sx)<85&&Math.abs(q.y-sy)<48))return;occupied.push({x:sx,y:sy});
     const el=document.createElement("div");el.className="marker"+(x.compareLevel?(" "+x.compareLevel):"");
     el.style.left=sx+"px";el.style.top=sy+"px";
     const to=(x.dir+180)%360,prefix=x.estimated?"≈":"";
@@ -2692,7 +2696,7 @@ async function refreshLocalSelected(req,started){
 
   const d=new Date(selectedForecastTime);
   const label=(d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+"時";
-  setStatus("予報："+label+"　精密地表風 約2m / 100m内部"+localSurfaceMeta.computed+
+  setStatus("予報："+label+"　精密地表風 約2m / 計算間隔"+Math.round(precisionStep()*1000)+"m / 内部"+localSurfaceMeta.computed+
     "点 / 地形"+localSurfaceMeta.centerFactor.toFixed(2)+"× / 高度"+localSurfaceMeta.centerHeightFactor.toFixed(2)+"× / 精度目安"+selectedAccuracy+"%");
 }
 async function refreshLocalCurrent(req,started){
@@ -2734,7 +2738,7 @@ async function refreshLocalCurrent(req,started){
 
   const st=localRenderStride();
   const shown=windSamples.filter(x=>x.isCenter||((Math.abs(x.gx)%st)===0&&(Math.abs(x.gy)%st)===0)).length;
-  setStatus("✅ 精密地表風：約2m / 100m内部"+localSurfaceMeta.computed+"点 / 表示"+shown+
+  setStatus("✅ 精密地表風：約2m / 計算間隔"+Math.round(precisionStep()*1000)+"m / 内部"+localSurfaceMeta.computed+"点 / 表示"+shown+
     "点 / "+localSurfaceMeta.centerRoughness+" / 信頼度"+Math.round(localSurfaceMeta.centerConfidence*100)+
     "% / 更新 "+fmtHM(currentSea.updatedAt));
 }
