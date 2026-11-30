@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#07131e">
-<title>NIGHT MARINE V1.0 preview</title>
+<title>NIGHT MARINE RC012</title>
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#07131e;color:#fff}
 body{display:grid;grid-template-rows:auto auto auto 1fr auto;overflow:hidden}
@@ -180,12 +180,13 @@ body.mapFocus #mapWrap{min-height:100dvh}
 .tideLoading{padding:22px 8px;text-align:center;color:#a9bdca}
 .tideSwipeZone{touch-action:inherit}
 .dragging .hint{display:none}
-.marineStrip{display:flex;overflow-x:auto;gap:4px;padding:2px}.marineStrip button{flex:none;padding:5px 9px;font-size:12px}.marineStrip button[aria-pressed=true]{background:#58bcff;color:#07131e}</style>
+body{grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}header,.search,#status,.bottom{min-width:0}body.mapFocus{grid-template-rows:1fr}.marineStrip{display:flex;overflow-x:auto;min-width:0;gap:4px}.marineStrip button{flex:none;padding:4px 8px;font-size:11px}.marineStrip button[aria-pressed=true]{background:#58bcff;color:#07131e}#marineSource,#marineStatus{display:block;font-size:10px;overflow-wrap:anywhere}#marineDates,#marineHours,#marineSource,#marineStop,#marineStatus{display:none}body.marineWave #marineDates,body.marineWave #marineHours{display:flex}body.marineWave #marineSource,body.marineWave #marineStatus{display:block}body.marineWave #marineStop{display:inline-block}</style>
 </head>
 <body>
 <header>
-<h1>NIGHT MARINE 試験版 / OKA Wind <span class="versionBadge">v3.12</span></h1>
-<div class="sub">RC006 統合試験版・湾内補正なし</div><button id="marineWind">風</button> <button id="marineWave">波</button> <button id="marineStop">波通信中止</button><small id="marineStatus"></small><div id="marineDates" class="marineStrip"></div><div id="marineHours" class="marineStrip"></div><small id="marineSource">波：<a href="https://open-meteo.com/en/docs/marine-weather-api" style="color:#9df">Open-Meteo Marine（個別モデル未特定・公式資料参照）</a> / CC BY 4.0・非商用・表示加工・湾内補正なし</small>
+<h1>OKA Learned Surface Wind <span class="versionBadge">v3.12</span></h1>
+<div class="sub">7日地表風＋予報精度目安％</div>
+<button id="marineWind">風</button> <button id="marineWave">波</button> <button id="marineStop">波通信中止</button><small id="marineStatus"></small><div id="marineDates" class="marineStrip"></div><div id="marineHours" class="marineStrip"></div><small id="marineSource">波：<a href="https://open-meteo.com/en/docs/marine-weather-api" style="color:#9df">Open-Meteo Marine（個別モデル未特定・公式資料参照）</a> / CC BY 4.0・非商用・表示加工・湾内補正なし</small>
 </header>
 <section class="search">
 <form id="searchForm" class="row">
@@ -216,10 +217,10 @@ body.mapFocus #mapWrap{min-height:100dvh}
 </div>
 <div id="modelNote" class="modelNote">Open-Meteo Best Match</div>
 <div id="compareSummary" class="compareLegend"></div>
-<div id="error"></div>
+<div id="error"></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px"><select id="areaMode" aria-label="取得範囲"><option value="circle">半径指定</option><option value="screen">画面範囲</option></select><label>半径 <input id="areaRadius" type="number" min="1" max="30" value="5" style="width:65px"> km</label><button id="areaApply" type="button" style="min-height:44px">範囲決定</button></div>
 </section>
 <div id="status">起動しています…</div>
-<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px"><select id="areaMode" aria-label="取得範囲"><option value="circle">半径指定</option><option value="screen">画面範囲</option></select><label>半径 <input id="areaRadius" type="number" min="1" max="30" value="5" style="width:65px"> km</label><button id="areaApply" type="button" style="min-height:44px">範囲決定</button></div><div id="mapWrap">
+<div id="mapWrap">
 <div id="tiles"></div>
 <div id="windLayer"></div><div id="marineLayer" style="position:absolute;inset:0;pointer-events:none;overflow:hidden"></div>
 <div id="rangeCircle" class="circle"></div>
@@ -3129,7 +3130,7 @@ function marineTime(){return selectedForecastTime||new Date(Date.now()+9*3600000
 function marineDateUI(){const t=marineTime(),base=new Date(Date.now()+9*3600000).toISOString().slice(0,10);for(const [id,n,label,choose] of [["marineDates",7,i=>new Date(Date.parse(base+"T00:00Z")+i*86400000).toISOString().slice(0,10),i=>new Date(Date.parse(base+"T00:00Z")+i*86400000).toISOString().slice(0,10)+t.slice(10)],["marineHours",24,i=>String(i).padStart(2,"0")+":00",i=>t.slice(0,11)+String(i).padStart(2,"0")+":00"]]){const el=$(id);if(!el.children.length)for(let i=0;i<n;i++){const b=document.createElement("button");b.type="button";el.append(b);}for(let i=0;i<n;i++){const b=el.children[i],v=choose(i);b.textContent=label(i);b.setAttribute("aria-pressed",String(v===t));b.onclick=()=>{selectedForecastTime=v;forecastViewportTime=v;marineDateUI();if(marineMode==="wave")marineDraw();else refreshSelectedForecast();};}}}
 function marineDraw(){const l=$("marineLayer");l.replaceChildren();if(marineMode!=="wave")return;const w=l.clientWidth,h=l.clientHeight,c=project(center.lat,center.lng,zoom),t=marineTime(),seen=new Set();let n=0;if(marineRows.length&&!MarineCore.fresh({at:marineStamp})){marineRows=[];marineMessage="更新期限切れ";}for(const r of marineRows){const d=r.row;if(!Number.isFinite(d.latitude)||!Number.isFinite(d.longitude))continue;const k=d.latitude+","+d.longitude;if(seen.has(k))continue;seen.add(k);const v=MarineCore.exact(d.hourly,t,"wave_height"),dir=MarineCore.exact(d.hourly,t,"wave_direction"),p=project(d.latitude,d.longitude,zoom),x=w/2+p.x-c.x,y=h/2+p.y-c.y;if(v===null||v<0||x<0||x>w||y<0||y>h)continue;const e=document.createElement("div");e.className="marker";e.style.left=x+"px";e.style.top=y+"px";e.style.background="#125777";e.style.padding="5px";if(dir!==null){const a=document.createElement("div");a.textContent="↑";a.style.transform="rotate("+((dir+180)%360)+"deg)";e.append(a);}const tag=document.createElement("div");tag.textContent=v.toFixed(1)+" m / 来向 "+(dir===null?"不明":dir.toFixed(0)+"°")+" / "+hav(center,{lat:d.latitude,lng:d.longitude}).toFixed(1)+" km";e.append(tag);l.append(e);n++;}$("marineStatus").textContent=t+" JST / 波モデル点 "+n+(n?"":" / 欠測・範囲外")+" / "+marineMessage;}
 function marineSchedule(){if(marineMode!=="wave"||marineStopped)return;const key=JSON.stringify(marinePoints());if(key!==marineKey){marineCancel();marineRows=[];marineKey=key;marineMessage="";}marineDraw();if(marinePending)return;const hit=marineCache.get(key);if(MarineCore.fresh(hit)){marineRows=hit.rows;marineStamp=hit.at;marineMessage="取得済み";marineDraw();return;}clearTimeout(marineTimer);marineTimer=setTimeout(async()=>{const seq=++marineSeq,ctrl=new AbortController();marineController=ctrl;marinePending=true;marineMessage="取得中";marineDraw();const timer=setTimeout(()=>ctrl.abort(),25000);try{const points=JSON.parse(key),u=new URL("https://marine-api.open-meteo.com/v1/marine");u.search=new URLSearchParams({latitude:points.map(p=>p.lat).join(","),longitude:points.map(p=>p.lng).join(","),hourly:"wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period",timezone:"Asia/Tokyo",forecast_days:"7",cell_selection:"sea"});const r=await fetch(u,{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);const d=await r.json(),rows=Array.isArray(d)?d:[d];if(rows.length!==points.length||rows.some(x=>!Array.isArray(x.hourly?.time)))throw Error("応答不一致");if(seq!==marineSeq||ctrl.signal.aborted)return;marineStamp=Date.now();marineRows=rows.map(row=>({row,at:marineStamp}));marineCache.set(key,{rows:marineRows,at:marineStamp});while(marineCache.size>80)marineCache.delete(marineCache.keys().next().value);marineMessage="取得済み";}catch(e){if(seq===marineSeq)marineMessage=ctrl.signal.aborted?"通信中止・期限超過":"通信失敗 "+e.message;}finally{clearTimeout(timer);if(seq===marineSeq){marinePending=false;marineController=null;marineDraw();}}},350);}
-function marineSwitch(m){marineCancel();marineMode=m;marineStopped=false;$("windLayer").style.visibility=m==="wind"?"visible":"hidden";$("marineLayer").style.visibility=m==="wave"?"visible":"hidden";$("marineWind").setAttribute("aria-pressed",m==="wind");$("marineWave").setAttribute("aria-pressed",m==="wave");marineDateUI();if(m==="wave")marineSchedule();else{marineDraw();$("marineStatus").textContent="風";if(selectedForecastTime)refreshSelectedForecast();}}
+function marineSwitch(m){marineCancel();marineMode=m;document.body.classList.toggle("marineWave",m==="wave");marineStopped=false;$("windLayer").style.visibility=m==="wind"?"visible":"hidden";$("marineLayer").style.visibility=m==="wave"?"visible":"hidden";$("marineWind").setAttribute("aria-pressed",m==="wind");$("marineWave").setAttribute("aria-pressed",m==="wave");marineDateUI();if(m==="wave")marineSchedule();else{marineDraw();$("marineStatus").textContent="風";if(selectedForecastTime)refreshSelectedForecast();}}
 $("marineWind").onclick=()=>marineSwitch("wind");$("marineWave").onclick=()=>marineSwitch("wave");$("marineStop").onclick=()=>{marineStopped=true;marineCancel();marineMessage="通信中止（波ボタンで再開）";marineDraw();};setInterval(()=>{if(marineMode==="wave"&&marineRows.length&&!MarineCore.fresh({at:marineStamp}))marineDraw();},1000);marineDateUI();setInterval(()=>expireWind(),1000);
 
 updateModelUI();
