@@ -1,0 +1,2 @@
+# NIGHT MARINE V1.0 — R2 personal-use release
+Android user acceptance 5/5. R2 preferred over GOLD R1. Exact source blob 75da9d4deded232009877d740f6549f2c6614953. Noncommercial personal fishing reference only; not navigation or occupational safety. Rapid date changes may briefly show old wind; stationary wave expires after 15 minutes and may require map movement. Individual provider attribution and live outage recovery remain unverified. R1 recovery branch and GOLD R1 retained. No new features. Existing R2 URL https://kurenn46-max.github.io/namenight-marine/experiments/r2/.
