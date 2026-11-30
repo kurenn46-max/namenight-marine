@@ -1,0 +1,3 @@
+# R2 selection
+User reports R2 operates better than GOLD R1; cause not measured. R2 Android acceptance 5/5 reused. R2 blob 75da9d4deded232009877d740f6549f2c6614953; GOLD R1 blob d69ac11151819e90b2b5c7a8fec54bcd008c3291; root 56cc57d9fb13a075097ad8d3a71ec0f06d22fec0.
+Legacy wave calls were null stubs, not duplicate HTTP. Remaining R2 risks: old response during date debounce, stationary wave expiry without auto-renewal. No evidence of severity under ordinary use; stale date is material for marine decisions. Unconditional promotion held; existing R2 public experiment remains available for noncommercial personal reference, not navigation or work safety. Provider-specific attribution and live failure recovery unresolved. No source changes. GOLD R1 retained.
