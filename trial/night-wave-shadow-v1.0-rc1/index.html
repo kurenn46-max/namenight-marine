@@ -1,0 +1,223 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NIGHT WAVE SHADOW｜波マップ修正版RC1</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0b1723;color:#eff7ff}*{box-sizing:border-box}body{margin:0}main{max-width:740px;margin:auto;padding:8px 9px 0}h1{font-size:1rem;margin:0;letter-spacing:.035em}h1 small{font-size:.7rem;color:#a4c9e5}small{color:#c4d7e9;line-height:1.35}a{color:#a9deff}button,select{appearance:auto;color:#fff;background:#17354c;border:1px solid #749eb9;border-radius:10px;min-height:44px;font:inherit;padding:4px 9px}button{min-width:44px;touch-action:manipulation}button:disabled{opacity:.48}button[aria-pressed=true]{background:#503315;border-color:#f5bd77}header{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px}
+#read{background:#142b40;border-radius:12px;margin:5px 0;padding:6px 9px;min-height:60px;display:grid;grid-template-columns:max-content 1fr;column-gap:11px;align-items:center}#read strong{font-size:1.7rem;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}#read span{font-size:.82rem;color:#dbeaff}#read small{grid-column:1/-1;font-size:.73rem}
+.mapbox{position:relative;height:clamp(275px,53svh,480px);border:1px solid #496e88;border-radius:12px;overflow:hidden;background:#d3e8ee}canvas{display:block;width:100%;height:100%;touch-action:none}#zoom{position:absolute;right:5px;bottom:17px;display:grid;gap:4px}#credits{position:absolute;bottom:2px;left:3px;padding:2px 3px;background:#132d41ee;font-size:.63rem;border-radius:3px}
+.legend{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:#dcecff;gap:2px;margin:5px 1px}i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin-right:2px}
+#dock{position:sticky;bottom:0;background:#0b1723f9;padding:3px 0 max(5px,env(safe-area-inset-bottom));z-index:2}.bar{display:flex;gap:5px;margin:3px 0}.bar select{flex:1;min-width:0}#hour{text-align:center;font-variant-numeric:tabular-nums}#coverage,#shadow,#caution{display:block;font-size:.72rem;min-height:1em;margin:3px 0}#shadow{color:#ffd59c}details{margin:7px 0 16px;font-size:.8rem;color:#c3d9ea}summary{padding:8px 0}details p{margin:5px 0} [hidden]{display:none!important}
+</style>
+<main><header><h1>NIGHT WAVE SHADOW <small>修正版 RC1</small></h1></header>
+<div id="read" role="status" aria-live="polite"><strong id="height">— m</strong><span id="dir">波向 —</span><small id="readNote">波の予報を読み込み中</small></div>
+<div class="mapbox"><canvas id="map" aria-label="波高を色とメートル、波が進む方向を矢印で表示する地図。海をタップすると地点を指定、ドラッグで移動"></canvas><div id="zoom"><button id="zoomIn" aria-label="拡大">＋</button><button id="zoomOut" aria-label="縮小">−</button></div><span id="credits"><a href="https://maps.gsi.go.jp/help/use.html" target="_blank" rel="noopener">地理院地図（加工）</a></span></div>
+<div class="legend" aria-label="波高の凡例、単位メートル"><b>波高 m</b><span><i style="--c:#26b9e3"></i>&lt;0.5</span><span><i style="--c:#2c77cb"></i>0.5–</span><span><i style="--c:#e8ad22"></i>1–</span><span><i style="--c:#df6423"></i>2–</span><span><i style="--c:#ba3980"></i>3–</span></div>
+<small id="coverage" role="status"></small><small id="shadow" role="status" hidden></small>
+<div id="dock"><div class="bar"><button id="prev" aria-label="1時間前">〈</button><select id="hour" aria-label="予報時刻 日本時間"></select><button id="next" aria-label="1時間後">〉</button></div>
+<div class="bar"><select id="place" aria-label="海域を選んで移動"></select><button id="switch" aria-pressed="false">波裏 OFF</button></div></div>
+<small id="caution">沖の予報です。無着色は未評価、×は欠測。湾内の波高・釣行の安全は判定しません。</small>
+<details><summary>見方・出典・適用限界</summary><p>矢印は波の<strong>進む向き</strong>、上欄の方位は波が<strong>来る向き</strong>。円は格子値の目印（半径約3.2 km、海面だけに描画）。格子間・岸側を補間せず、円内の局地波高は表しません。上欄は▼で選んだ地点に最も近い海面確認済みの格子（9 km以内）で、波高は予報値・単位m。隣の格子への穴埋めなし。ズームによって数字の重なりを間引きます。</p><p>橙色の破線・ひし形は選んだ地点の地形遮蔽候補。正面と左右12°を最大6 km比較。岸際・海岸線の欠測は未評価。回り込み、水深、反射、局地風は未評価で、波高を補正しません。</p><p>波：<a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo / ECMWF WAM 約9 km</a>（<a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">個人の釣り向け・非商用試験</a>）。海岸線：<a href="https://github.com/gsi-cyberjapan/gsimaps-vector-experiment" target="_blank" rel="noopener">地理院地図Vector（加工）</a>。</p><p id="diag"></p></details></main>
+<script>
+"use strict";
+const R=6371000,GSI="https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap",MAP="https://cyberjapandata.gsi.go.jp/xyz/pale",API="https://marine-api.open-meteo.com/v1/marine",Z=11,CAP=6000;
+const rad=n=>n*Math.PI/180,deg=n=>n*180/Math.PI, lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t), key=(x,y)=>x+","+y, tileOf=p=>key(...p.map(Math.floor)), okPoint=p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=34.8&&p[0]<=36.4&&p[1]>=134.5&&p[1]<=136.7;
+function project([lat,lon],z){const n=2**z;return [(lon+180)*n/360,(.5-Math.asinh(Math.tan(rad(lat)))/(2*Math.PI))*n]}
+function invert([x,y],z){const n=2**z;return [deg(Math.atan(Math.sinh(Math.PI-2*Math.PI*y/n))),x/n*360-180]}
+function endpoint([lat,lon],angle,m){const a=rad(lat),b=rad(lon),h=rad(angle),d=m/R,c=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(h)),e=b+Math.atan2(Math.sin(h)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(c));return [deg(c),(deg(e)+540)%360-180]}
+function km([a,b],[c,d]){return 2*R/1000*Math.asin(Math.min(1,Math.sqrt(Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(rad(d-b)/2)**2)))}
+function vint(a,p){let n=0;for(let m=1,k=0;k<9;k++,m*=128){if(p.i>=a.length)throw Error("地形形式");const v=a[p.i++];n+=(v&127)*m;if(v<128)return n}throw Error("地形整数")}
+function* fields(a){const p={i:0};while(p.i<a.length){const k=vint(a,p);let v;switch(k%8){case 0:v=vint(a,p);break;case 2:{const n=vint(a,p),j=p.i;p.i+=n;if(p.i>a.length)throw Error("地形欠損");v=a.subarray(j,p.i);break}case 1:p.i+=8;continue;case 5:p.i+=4;continue;default:throw Error("地形形式")}yield [Math.floor(k/8),v]}}
+const str=new TextDecoder(),zz=n=>n%2?-(n+1)/2:n/2;
+function packed(a){const o=[],p={i:0};while(p.i<a.length)o.push(vint(a,p));return o}
+function rings(a,ext,ix,iy){const out=[],v=packed(a);let cur=[],x=0,y=0,i=0;while(i<v.length){const k=v[i++],op=k%8,n=Math.floor(k/8);if((op===1&&n===1&&!cur.length)||op===2){for(let j=0;j<n;j++){x+=zz(v[i++]);y+=zz(v[i++]);if(!Number.isFinite(x+y))throw Error("地形欠損");cur.push([ix+x/ext,iy+y/ext])}}else if(op===7&&n===1&&cur.length>=3){out.push(cur);cur=[]}else throw Error("地形形状")}if(cur.length)throw Error("輪郭欠損");return out}
+function decode(b,x,y){const out=[];for(const [i,l] of fields(b)){if(i!==3)continue;const f=[...fields(l)];if(str.decode(f.find(t=>t[0]===1)?.[1])!=="waterarea")continue;const ks=f.filter(t=>t[0]===3).map(t=>str.decode(t[1])),vs=f.filter(t=>t[0]===4).map(t=>{const a=[...fields(t[1])][0];return a?.[0]===1?str.decode(a[1]):a?.[0]===6?zz(a[1]):a?.[1]}),e=f.find(t=>t[0]===5)?.[1]??4096;if(!Number.isInteger(e)||e<=0)throw Error("地形縮尺");for(const [j,v] of f){if(j!==2)continue;const q=new Map(fields(v));if(q.get(3)!==3)continue;const tags=packed(q.get(2)??new Uint8Array());for(let k=0;k+1<tags.length;k+=2){if(ks[tags[k]]==="ftCode"&&Number(vs[tags[k+1]])===5000){const rs=rings(q.get(4),e,x,y);if(rs.length)out.push(rs);break}}}}return out.length?out:null}
+function inside(p,r){let w=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [a,b]=r[j],[c,d]=r[i];if((b>p[1])!==(d>p[1])&&p[0]<(c-a)*(p[1]-b)/(d-b)+a)w=!w}return w}
+function wet(p,f){return f.some(poly=>poly.reduce((v,r)=>v^Number(inside(p,r)),0))}
+const cross=(a,b,c,d)=>a*d-b*c;
+function cut(a,b,p,q){const rx=b[0]-a[0],ry=b[1]-a[1],sx=q[0]-p[0],sy=q[1]-p[1],d=cross(rx,ry,sx,sy);if(Math.abs(d)<1e-15)return null;const ux=p[0]-a[0],uy=p[1]-a[1],t=cross(ux,uy,sx,sy)/d,u=cross(ux,uy,rx,ry)/d;return t>1e-9&&t<1-1e-9&&u>=-1e-9&&u<=1+1e-9?t:null}
+function breaks(a,b){const ts=[0,1];for(let d=0;d<2;d++)if(a[d]!==b[d])for(let n=Math.floor(Math.min(a[d],b[d]))+1;n<Math.ceil(Math.max(a[d],b[d]));n++){const t=(n-a[d])/(b[d]-a[d]);if(t>0&&t<1)ts.push(t)}return [...new Set(ts)].sort((x,y)=>x-y)}
+function segment(m,a,b){const t=breaks(a,b);for(let i=1;i<t.length;i++){const l=t[i-1],h=t[i],f=m.get(tileOf(lerp(a,b,(l+h)/2)));if(!f)return {s:"unknown",t:l};const lo=lerp(a,b,l),hi=lerp(a,b,h),x0=Math.min(lo[0],hi[0]),x1=Math.max(lo[0],hi[0]),y0=Math.min(lo[1],hi[1]),y1=Math.max(lo[1],hi[1]),hits=[l,h];for(const poly of f)for(const r of poly)for(let j=0,k=r.length-1;j<r.length;k=j++){const p=r[k],q=r[j];if(Math.max(p[0],q[0])<x0||Math.min(p[0],q[0])>x1||Math.max(p[1],q[1])<y0||Math.min(p[1],q[1])>y1)continue;const u=cut(a,b,p,q);if(u!==null&&u>l&&u<h)hits.push(u)}hits.sort((u,v)=>u-v);for(let j=1;j<hits.length;j++)if(hits[j]-hits[j-1]>1e-8&&!wet(lerp(a,b,(hits[j]+hits[j-1])/2),f))return {s:"blocked",t:hits[j-1]}}return {s:"open",t:1}}
+const $=id=>document.getElementById(id);
+const places=[["内浦湾・湾内",35.542222,135.491389],["内浦湾・湾口側",35.557,135.498],["高浜・沖",35.510,135.558],["音海・湾側",35.544,135.4989],["小浜湾",35.511,135.712],["常神岬の東沖",35.6387,135.8374],["越前・沖",35.978,135.945]];
+for(const [i,[n]] of places.entries())$("place").add(new Option(n,i));
+const tileMemo=new Map(),waveMemo=new Map(),imageMemo=new Map();
+function memo(m,k,v,n){if(m.has(k))m.delete(k);m.set(k,v);while(m.size>n)m.delete(m.keys().next().value)}
+async function get(url,signal){const timeout=AbortSignal.timeout(14000);const combine=signal?AbortSignal.any([signal,timeout]):timeout;const r=await fetch(url,{signal:combine,credentials:"omit"});if(!r.ok)throw Error("HTTP "+r.status);return r}
+async function tile(k){let a=tileMemo.get(k);if(a)return a;const [x,y]=k.split(",").map(Number);a=get(GSI+"/"+Z+"/"+x+"/"+y+".pbf").then(async r=>{const b=new Uint8Array(await r.arrayBuffer());return {f:decode(b,x,y),bytes:b.length}});memo(tileMemo,k,a,36);try{return await a}catch(e){if(tileMemo.get(k)===a)tileMemo.delete(k);throw e}}
+const cv=$("map"),ctx=cv.getContext("2d"),colors=["#26b9e3","#2c77cb","#e8ad22","#df6423","#ba3980"];
+const band=n=>n<.5?0:n<1?1:n<2?2:n<3?3:4, dir16=["北","北北東","北東","東北東","東","東南東","南東","南南東","南","南南西","南西","西南西","西","西北西","北西","北北西"];
+const now=new Date(Date.now()+9*3600000).toISOString().slice(0,13)+":00",day=now.slice(0,10);
+for(let i=0;i<48;i++){const t=new Date(Date.parse(day+"T00:00Z")+3600000*i).toISOString().slice(0,13)+":00";$("hour").add(new Option(t.slice(5).replace("T"," ")+" JST",t))}
+$("hour").value=now;
+let chosen=places[0].slice(1),center=chosen.slice(),zoom=11,w=0,h=0,drag=null,raf=0,delay=null,generation=0,loading=null,lastMask=null,grid=null,status="読み込み中…",shadowOn=false,shadowGen=0,rays=[],pins=[],focus=null,focusPoint=null,shadowKind="";
+const bboxCache=new Map(),maskPaths=new WeakMap();
+function setsize(){const b=cv.getBoundingClientRect(),dp=Math.min(devicePixelRatio||1,2);if(w===b.width&&h===b.height)return;w=b.width;h=b.height;cv.width=Math.round(w*dp);cv.height=Math.round(h*dp);ctx.setTransform(dp,0,0,dp,0,0);refresh()}
+function viewport(){const [x,y]=project(center,zoom);return [x-w/512,y-h/512,x+w/512,y+h/512]}
+function toScreen(p,v=viewport()){return project(p,zoom).map((q,i)=>(q-v[i])*256)}
+function box(){const [lx,ly,hx,hy]=viewport(),[n,we]=invert([lx,ly],zoom),[s,e]=invert([hx,hy],zoom),a=.12,snap=(v,f)=>Number((f((v+1e-8)/a)*a).toFixed(2));return [snap(s-.025,Math.floor),snap(we-.035,Math.floor),snap(n+.025,Math.ceil),snap(e+.035,Math.ceil)]}
+function validRow(d){
+ if(!Number.isFinite(d?.latitude)||!Number.isFinite(d?.longitude)||Math.abs(d.latitude)>90||Math.abs(d.longitude)>180||
+    !Array.isArray(d.hourly?.time)||!Array.isArray(d.hourly?.wave_height)||!Array.isArray(d.hourly?.wave_direction)||
+    d.hourly.time.length!==d.hourly.wave_height.length||d.hourly.time.length!==d.hourly.wave_direction.length||
+    d.hourly_units?.wave_height!=="m"||d.hourly_units?.wave_direction!=="°")return null;
+ return {p:[d.latitude,d.longitude],h:d.hourly.wave_height,d:d.hourly.wave_direction,t:new Map(d.hourly.time.map((v,i)=>[v,i]))}
+}
+async function fetchGrid(coords,signal){
+ const k=coords.join(","),old=bboxCache.get(k);
+ if(old&&Date.now()-old.at<600000)return old.rows;
+ const u=new URL(API);u.search=new URLSearchParams({bounding_box:k,timezone:"Asia/Tokyo",forecast_days:2,models:"ecmwf_wam",cell_selection:"sea",hourly:"wave_height,wave_direction"});
+ const data=await (await get(u,signal)).json();if(signal.aborted)throw Error("中止");
+ const list=Array.isArray(data)?data:[data];if(list.length>96)throw Error("予報格子数の上限");
+ const rows=new Map(),bad=new Set();
+ for(const d of list){const v=validRow(d);if(v){const key=v.p.join(",");if(rows.has(key))bad.add(key);rows.set(key,v)}}
+ for(const k of bad)rows.delete(k);
+ if(!rows.size)throw Error("予報格子なし");
+ const result=[...rows.values()];memo(bboxCache,k,{at:Date.now(),rows:result},10);return result
+}
+function viewTiles(){
+ const [x,y,u,v]=viewport(),f=2**(Z-zoom),ks=[];
+ for(let i=Math.floor(x*f);i<=Math.floor(u*f);i++)for(let j=Math.floor(y*f);j<=Math.floor(v*f);j++)ks.push(key(i,j));
+ return ks
+}
+function known(p,map=lastMask){const q=project(p,Z);return map?.get(tileOf(q))||null}
+function readV(row,t){const i=row.t.get(t),h=row.h[i],a=row.d[i];return {p:row.p,h:Number.isFinite(h)&&h>=0?h:null,a:Number.isFinite(a)&&a>=0&&a<360?a:null}}
+
+function nearest(p,list){let b=null,d=Infinity;for(const k of list){const q=km(p,k.p);if(q<d){d=q;b=k}}return b?{...b,d}:null}
+function describe(){
+ const moving=!!drag?.d,s=focus;
+ $("height").textContent=s?.h!=null?s.h.toFixed(2)+" m":"— m";
+ $("dir").textContent=s?.a!=null?dir16[Math.round(s.a/22.5)%16]+"から "+s.a+"°":"波向 —";
+ $("readNote").textContent=s?("沖の予報格子（指定点から "+s.d.toFixed(1)+" km）"+((s.h===null||s.a===null)?"・一部欠測":"")):(moving?"地図を移動中":status);
+ const vis=pins.filter(v=>{const [x,y]=toScreen(v.p);return x>=0&&x<=w&&y>=0&&y<=h});
+ const total=viewTiles().length, avail=lastMask?.size??0,n=vis.filter(v=>v.h!=null||v.a!=null).length;
+ $("coverage").textContent=grid?(n?"表示内の予報格子 "+n+"点":"表示内に確認済みの波の予報なし")+(vis.some(v=>v.h===null||v.a===null)?" ／ 一部欠測（×）":"")+(avail<total?" ／ 海岸線一部未評価":""):(moving?"":status);
+ $("diag").textContent=grid?"取得格子 "+grid.length+"、地形確認 "+avail+"/"+total+" タイル。":["波の予報","海岸線"].join("と")+"を確認中、または利用できません。";
+}
+function focusFrom(){
+ const a=toScreen(chosen),visible=a[0]>=0&&a[0]<=w&&a[1]>=0&&a[1]<=h;
+ focusPoint=visible?chosen:center;
+ if(!grid||!lastMask||drag?.d){focus=null;return []}
+ const time=$("hour").value,p=project(focusPoint,Z),water=known(focusPoint),list=grid.map(d=>readV(d,time)).filter(v=>{const m=known(v.p);return m&&wet(project(v.p,Z),m)});
+ focus=water&&wet(p,water)?nearest(focusPoint,list):null;
+ if(focus?.d>9)focus=null;
+ return list
+}
+function renderForecast(){
+ pins=focusFrom();describe();refreshShadow();draw()
+}
+function blank(note){grid=null;lastMask=null;status=note;renderForecast()}
+function refresh(){
+ if(!w||!h)return;
+ clearTimeout(delay);loading?.abort();const e=++generation;
+ blank("波の予報を読み込み中…");
+ delay=setTimeout(async()=>{
+  const c=new AbortController();loading=c;
+  const keys=viewTiles(),b=box();
+  if(keys.length>24){status="表示範囲が広すぎます。地図を拡大してください。";return renderForecast()}
+  const coast=Promise.all(keys.map(async k=>{try{return [k,(await tile(k)).f]}catch{return [k,null]}}));
+  const [g,m]=await Promise.allSettled([fetchGrid(b,c.signal),coast]);
+  if(e!==generation)return;
+  lastMask=new Map((m.value??[]).filter(x=>x[1]));
+  grid=g.status==="fulfilled"?g.value:null;
+  status=!grid?"予報を取得できません":!lastMask.size?"海岸線を確認できません":"指定点の近くに表示できる予報なし";
+  renderForecast()
+ },145)
+}
+function refreshShadow(){
+ const e=++shadowGen;rays=[];shadowKind="";
+ $("shadow").hidden=!shadowOn;
+ if(!shadowOn){$("shadow").textContent="";return}
+ if(!focus||focus.a===null){$("shadow").textContent="波裏：未評価（近くの波向なし）";return}
+ const p=focusPoint.slice(),a=project(p,Z),angle=focus.a;
+ $("shadow").textContent="波裏候補を照合中…";
+ (async()=>{
+  const ends=[-12,0,12].map(d=>project(endpoint(p,angle+d,CAP),Z));
+  const guards=[0,90,180,270].map(v=>project(endpoint(p,v,35),Z)),ks=new Set([...guards.map(tileOf),tileOf(a)]);
+  for(const b of ends){const t=breaks(a,b);for(let i=1;i<t.length;i++)ks.add(tileOf(lerp(a,b,(t[i-1]+t[i])/2)))}
+  const set=s=>{if(e===shadowGen){$("shadow").textContent=s;draw()}};
+  if(ks.size>8)return set("波裏：未評価（地形範囲超過）");
+  const m=new Map(await Promise.all([...ks].map(async k=>{try{return [k,(await tile(k)).f]}catch{return [k,null]}})));
+  if(e!==shadowGen)return;
+  if(!m.get(tileOf(a))||!wet(a,m.get(tileOf(a)))||guards.some(g=>!m.get(tileOf(g))||!wet(g,m.get(tileOf(g)))))return set("波裏：未評価（岸際または海岸線欠測）");
+  const q=ends.map(b=>segment(m,a,b));if(q.some(v=>v.s==="unknown"))return set("波裏：未評価（一部経路の海岸線欠測）");
+  const n=q.filter(v=>v.s==="blocked").length;
+  rays=q.map((v,i)=>({p:invert(lerp(a,ends[i],v.t),Z),s:v.s}));shadowKind=n===3?"candidate":n?"mixed":"none";
+  set(n===3?"◇ 波裏候補：3方向に陸地あり（指定点・波高は未評価）":n?"◇ 方向で変化：一部に陸地あり（指定点）":"波裏：6 km以内に陸地との交差なし（指定点）");
+ })().catch(()=>{if(e===shadowGen){$("shadow").textContent="波裏：未評価（地形エラー）";draw()}})
+}
+function draw(){if(!raf)raf=requestAnimationFrame(paint)}
+function pathFor(m){
+ let path=maskPaths.get(m);if(path)return path;path=new Path2D();
+ for(const poly of m)for(const ring of poly){path.moveTo(...ring[0]);for(const p of ring.slice(1))path.lineTo(...p);path.closePath()}
+ maskPaths.set(m,path);return path
+}
+function arrow(x,y,a){
+ const t=rad(a+180),dx=Math.sin(t),dy=-Math.cos(t),u=-dy,v=dx;
+ ctx.beginPath();ctx.moveTo(x-dx*9,y-dy*9);ctx.lineTo(x+dx*8,y+dy*8);
+ ctx.moveTo(x+dx*2+u*4,y+dy*2+v*4);ctx.lineTo(x+dx*8,y+dy*8);ctx.lineTo(x+dx*2-u*4,y+dy*2-v*4);
+ ctx.lineJoin="round";ctx.lineCap="round";ctx.strokeStyle="#fff";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle="#10253a";ctx.lineWidth=2.5;ctx.stroke()
+}
+function paint(){
+ raf=0;ctx.fillStyle="#d3e8ee";ctx.fillRect(0,0,w,h);
+ const v=viewport(),[lx,ly,hx,hy]=v;
+ for(let i=Math.floor(lx);i<=Math.floor(hx);i++)for(let j=Math.floor(ly);j<=Math.floor(hy);j++){
+  const k=zoom+"/"+i+"/"+j;let im=imageMemo.get(k);
+  if(!im){im=new Image();im.onload=draw;im.src=MAP+"/"+k+".png";memo(imageMemo,k,im,45)}
+  if(im.complete&&im.naturalWidth)ctx.drawImage(im,(i-lx)*256,(j-ly)*256,257,257)
+ }
+ const scr=p=>toScreen(p,v),fac=2**(zoom-Z),s=256*fac;
+ const spots=pins.map(p=>{const [x,y]=scr(p.p),r=Math.abs(scr(endpoint(p.p,90,3200))[0]-x);return {...p,x,y,r}}).filter(p=>p.x+p.r>0&&p.x-p.r<w&&p.y+p.r>0&&p.y-p.r<h);
+ for(const [k,m] of lastMask??[]){
+  const [i,j]=k.split(",").map(Number),x=(i*fac-lx)*256,y=(j*fac-ly)*256;
+  const work=spots.filter(p=>p.h!=null&&p.x+p.r>x&&p.x-p.r<x+s&&p.y+p.r>y&&p.y-p.r<y+s);if(!work.length)continue;
+  ctx.save();ctx.beginPath();ctx.rect(x,y,s,s);ctx.clip();ctx.save();ctx.translate(-lx*256,-ly*256);ctx.scale(s,s);ctx.clip(pathFor(m),"nonzero");ctx.setTransform(cv.width/w,0,0,cv.height/h,0,0);
+  ctx.globalAlpha=.61;for(const p of work){ctx.fillStyle=colors[band(p.h)];ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}
+  ctx.restore();ctx.restore()
+ }
+ const origin=focusPoint??chosen,a=scr(origin);
+ for(const ray of rays){
+  const b=scr(ray.p);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.setLineDash([5,5]);ctx.lineWidth=4;ctx.strokeStyle="#583816";ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=ray.s==="blocked"?"#ffca75":"#fff3d9";ctx.stroke();ctx.setLineDash([])
+ }
+ const used=[];
+ spots.sort((p,q)=>Math.hypot(p.x-w/2,p.y-h/2)-Math.hypot(q.x-w/2,q.y-h/2));
+ for(const p of spots){
+  const {x,y}=p;if(x<12||x>w-12||y<13||y>h-13||used.some(b=>Math.abs(x-b.x)<53&&Math.abs(y-b.y)<34))continue;
+  used.push(p);if(p.a!==null)arrow(x,y-7,p.a);
+  const label=(p.h===null?"×":p.h.toFixed(2)+"m")+(p.a===null&&p.h!==null?" ×":"");
+  ctx.font="800 13px system-ui";const t=ctx.measureText(label).width+8,j=Math.max(t/2+1,Math.min(w-t/2-1,x)),k=Math.min(h-8,Math.max(8,y+12));
+  ctx.fillStyle="#10253a";ctx.beginPath();ctx.roundRect(j-t/2,k-8,t,16,4);ctx.fill();
+  ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,j,k)
+ }
+ if(!drag?.d){const [x,y]=a;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-6,y-9);ctx.lineTo(x+6,y-9);ctx.closePath();ctx.fillStyle="#143658";ctx.strokeStyle="#fff";ctx.lineWidth=1.3;ctx.fill();ctx.stroke();
+  if(shadowKind==="candidate"||shadowKind==="mixed"){ctx.beginPath();ctx.moveTo(x,y-16);ctx.lineTo(x+14,y);ctx.lineTo(x,y+16);ctx.lineTo(x-14,y);ctx.closePath();if(shadowKind==="mixed")ctx.setLineDash([4,3]);ctx.strokeStyle="#4a311a";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle="#ffca75";ctx.lineWidth=2.5;ctx.stroke();ctx.setLineDash([])}
+ }
+}
+const pointers=new Map();let pinch=null;
+const pinchDist=()=>{const a=[...pointers.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
+cv.addEventListener("pointerdown",ev=>{pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});cv.setPointerCapture(ev.pointerId);if(pointers.size===2){pinch={d:pinchDist()};drag=null;return}if(!ev.isPrimary)return;drag={x:ev.clientX,y:ev.clientY,p:project(center,zoom),d:false}});
+cv.addEventListener("pointermove",ev=>{
+ if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+ if(pinch&&pointers.size===2){const d=pinchDist(),step=Math.round(Math.log2(d/pinch.d));if(step){changeZoom(step);pinch={d:pinchDist()}}return}
+ if(!ev.isPrimary||!drag)return;
+ const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
+ if(!drag.d&&Math.hypot(dx,dy)>7){drag.d=true;generation++;clearTimeout(delay);loading?.abort();blank("地図を移動中");}
+ if(drag.d){const c=invert([drag.p[0]-dx/256,drag.p[1]-dy/256],zoom);if(okPoint(c)){center=c;draw()}}
+});
+cv.addEventListener("pointerup",ev=>{
+ pointers.delete(ev.pointerId);
+ if(pinch){if(pointers.size<2)pinch=null;drag=null;return}
+ if(!ev.isPrimary||!drag)return;
+ const moved=drag.d;drag=null;if(moved){chosen=center.slice();$("place").value="";return refresh()}
+ const rect=cv.getBoundingClientRect(),[x,y]=viewport();
+ const p=invert([x+(ev.clientX-rect.left)/256,y+(ev.clientY-rect.top)/256],zoom);
+ if(okPoint(p)){chosen=p;$("place").value="";renderForecast()}
+});
+cv.addEventListener("pointercancel",ev=>{pointers.delete(ev.pointerId);if(pointers.size<2)pinch=null;const moved=drag?.d;drag=null;if(moved){chosen=center.slice();$("place").value="";refresh()}});
+function changeZoom(n){const z=Math.max(11,Math.min(15,zoom+n));if(z===zoom)return;zoom=z;$("zoomIn").disabled=zoom===15;$("zoomOut").disabled=zoom===11;refresh()}
+$("zoomIn").onclick=()=>changeZoom(1);$("zoomOut").onclick=()=>changeZoom(-1);
+$("place").insertBefore(new Option("地図上の指定点",""),$("place").firstChild);$("place").value="0";
+$("place").onchange=()=>{if($("place").value==="")return;chosen=places[Number($("place").value)].slice(1);center=chosen.slice();zoom=11;$("zoomIn").disabled=false;$("zoomOut").disabled=true;refresh()};
+$("switch").onclick=()=>{shadowOn=!shadowOn;$("switch").textContent=shadowOn?"波裏 ON":"波裏 OFF";$("switch").setAttribute("aria-pressed",String(shadowOn));refreshShadow();draw()};
+function changeHour(n){const h=$("hour");h.selectedIndex=Math.max(0,Math.min(h.options.length-1,h.selectedIndex+n));timeUpdate()}
+function timeUpdate(){$("prev").disabled=$("hour").selectedIndex===0;$("next").disabled=$("hour").selectedIndex===$("hour").options.length-1;renderForecast()}
+$("hour").onchange=timeUpdate;$("prev").onclick=()=>changeHour(-1);$("next").onclick=()=>changeHour(1);
+new ResizeObserver(setsize).observe(cv);$("zoomOut").disabled=true;timeUpdate();
+</script></html>
